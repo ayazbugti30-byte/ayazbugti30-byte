@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Neon Chat New",
+  "description": "Neon Chat application with automated permanent release downloads.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,0 +1,126 @@
+name: Build and Update Permanent Download
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-latest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect project type
+        id: detect
+        shell: bash
+        run: |
+          HAS_ANDROID=false
+          if [ -f "gradlew" ] || [ -f "app/build.gradle.kts" ] || [ -f "app/build.gradle" ]; then
+            HAS_ANDROID=true
+          fi
+          echo "has_android=$HAS_ANDROID" >> "$GITHUB_OUTPUT"
+
+          HAS_WEB=false
+          if [ -f "package.json" ]; then
+            HAS_WEB=true
+          fi
+          echo "has_web=$HAS_WEB" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17 for Android
+        if: steps.detect.outputs.has_android == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: steps.detect.outputs.has_android == 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Build Android APK
+        if: steps.detect.outputs.has_android == 'true'
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          if [ ! -f "debug.keystore" ] && [ -f "debug.keystore.base64" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug --no-daemon
+          else
+            gradle :app:assembleDebug --no-daemon
+          fi
+          APK_PATH=$(find app/build/outputs/apk -type f -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "Error: APK build succeeded but no .apk file was found."
+            exit 1
+          fi
+          cp "$APK_PATH" release-assets/neon-chat-latest.apk
+
+      - name: Set up Node.js for Web build
+        if: steps.detect.outputs.has_web == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build Web bundle
+        if: steps.detect.outputs.has_web == 'true'
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          npm install
+          npm run build
+          if [ -d "dist" ]; then
+            (cd dist && zip -r ../release-assets/neon-chat-web-latest.zip .)
+          fi
+
+      - name: Update permanent 'latest' GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          RELEASE_TAG="latest"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+          NOTES=$(printf "Automated build from commit %s (%s).\n\nPermanent APK URL: %s/%s/releases/download/%s/neon-chat-latest.apk\nPermanent Web URL: %s/%s/releases/download/%s/neon-chat-web-latest.zip" \
+            "$SHORT_SHA" "$BUILD_TIME" \
+            "${{ github.server_url }}" "${{ github.repository }}" "$RELEASE_TAG" \
+            "${{ github.server_url }}" "${{ github.repository }}" "$RELEASE_TAG")
+
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --title "Neon Chat Latest" \
+              --notes "$NOTES" \
+              --latest
+          else
+            gh release edit "$RELEASE_TAG" \
+              --title "Neon Chat Latest" \
+              --notes "$NOTES"
+          fi
+
+          UPLOADED=0
+          for file in release-assets/*; do
+            if [ -f "$file" ]; then
+              gh release upload "$RELEASE_TAG" "$file" --clobber
+              UPLOADED=1
+            fi
+          done
+
+          if [ "$UPLOADED" -eq 0 ]; then
+            echo "No build assets were produced to upload."
+            exit 1
+          fi
+
+          echo "Updated permanent release at: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${RELEASE_TAG}"
