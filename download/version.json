@@ -1,11 +1,11 @@
 {
-  "appName": "Neon Chat New",
+  "appName": "Neon Chat",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "apkFile": "download/neon-chat.apk",
+  "rawDownloadUrl": "https://github.com/ayazbugti30-byte/Neon-Chat-New/raw/main/download/neon-chat.apk",
+  "permanentReleaseApkUrl": "https://github.com/ayazbugti30-byte/Neon-Chat-New/releases/download/latest/neon-chat.apk",
   "releaseTag": "latest",
-  "permanentApkUrl": "https://github.com/ayazbugti30-byte/Neon-Chat-New/releases/download/latest/neon-chat-latest.apk",
-  "permanentWebBundleUrl": "https://github.com/ayazbugti30-byte/Neon-Chat-New/releases/download/latest/neon-chat-web-latest.zip",
-  "permanentReleasePage": "https://github.com/ayazbugti30-byte/Neon-Chat-New/releases/tag/latest",
-  "apkAssetName": "neon-chat-latest.apk",
-  "webAssetName": "neon-chat-web-latest.zip",
   "workflow": ".github/workflows/build-and-release.yml",
-  "behavior": "Every manual push to main or master automatically rebuilds and overwrites the same asset at the permanent 'latest' release URL."
+  "note": "Tapping the rawDownloadUrl downloads the APK directly. Every push automatically rebuilds and replaces download/neon-chat.apk at this exact same link."
 }

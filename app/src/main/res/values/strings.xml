@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Neon Chat</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_in_subtitle">Real-time encrypted messaging, voice notes, and calls synced across devices.</string>
+    <string name="tab_chats">Chats</string>
+    <string name="tab_calls">Calls</string>
+    <string name="tab_profile">Profile</string>
+    <string name="message_hint">Message</string>
+    <string name="blocked_banner_notice">You have been blocked by this user. Messages and calls cannot be delivered.</string>
+    <string name="blocking_banner_notice">You blocked this user. Unblock to resume messages and calls.</string>
+    <string name="message_permanently_deleted">Message permanently deleted</string>
+    <string name="status_seen">Seen</string>
+    <string name="voice_call_label">Voice call</string>
+    <string name="join_call">Join Call</string>
+    <string name="enter_pin_title">Enter Chat PIN</string>
+    <string name="unlock_chats">Unlock</string>
+</resources>

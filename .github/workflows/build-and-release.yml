@@ -1,89 +1,92 @@
-name: Build and Update Permanent Download
+name: Build and Update Permanent APK Download
 
 on:
   push:
     branches:
       - main
       - master
+    paths-ignore:
+      - 'download/neon-chat.apk'
+      - 'download/version.json'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-latest-${{ github.ref }}
+  group: neon-chat-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-and-release:
+  build-apk:
+    if: "!contains(github.event.head_commit.message, '[skip ci]') && github.actor != 'github-actions[bot]'"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Detect project type
-        id: detect
-        shell: bash
-        run: |
-          HAS_ANDROID=false
-          if [ -f "gradlew" ] || [ -f "app/build.gradle.kts" ] || [ -f "app/build.gradle" ]; then
-            HAS_ANDROID=true
-          fi
-          echo "has_android=$HAS_ANDROID" >> "$GITHUB_OUTPUT"
-
-          HAS_WEB=false
-          if [ -f "package.json" ]; then
-            HAS_WEB=true
-          fi
-          echo "has_web=$HAS_WEB" >> "$GITHUB_OUTPUT"
-
-      - name: Set up JDK 17 for Android
-        if: steps.detect.outputs.has_android == 'true'
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Android SDK
-        if: steps.detect.outputs.has_android == 'true'
         uses: android-actions/setup-android@v3
 
-      - name: Build Android APK
-        if: steps.detect.outputs.has_android == 'true'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore debug keystore and build APK
         shell: bash
         run: |
-          mkdir -p release-assets
           if [ ! -f "debug.keystore" ] && [ -f "debug.keystore.base64" ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           fi
-          if [ -f "gradlew" ]; then
-            chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon
-          else
-            gradle :app:assembleDebug --no-daemon
-          fi
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
           APK_PATH=$(find app/build/outputs/apk -type f -name "*.apk" | head -n 1)
           if [ -z "$APK_PATH" ]; then
             echo "Error: APK build succeeded but no .apk file was found."
             exit 1
           fi
-          cp "$APK_PATH" release-assets/neon-chat-latest.apk
 
-      - name: Set up Node.js for Web build
-        if: steps.detect.outputs.has_web == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+          mkdir -p download release-assets
+          cp "$APK_PATH" download/neon-chat.apk
+          cp "$APK_PATH" release-assets/neon-chat.apk
 
-      - name: Build Web bundle
-        if: steps.detect.outputs.has_web == 'true'
+      - name: Update download/version.json and commit updated APK to download folder
         shell: bash
         run: |
-          mkdir -p release-assets
-          npm install
-          npm run build
-          if [ -d "dist" ]; then
-            (cd dist && zip -r ../release-assets/neon-chat-web-latest.zip .)
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_TIME="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          RAW_URL="${{ github.server_url }}/${{ github.repository }}/raw/${{ github.ref_name }}/download/neon-chat.apk"
+          RELEASE_URL="${{ github.server_url }}/${{ github.repository }}/releases/download/latest/neon-chat.apk"
+
+          cat > download/version.json <<EOF
+          {
+            "appName": "Neon Chat",
+            "versionName": "1.0.0",
+            "versionCode": 1,
+            "commit": "${SHORT_SHA}",
+            "builtAt": "${BUILD_TIME}",
+            "apkFile": "download/neon-chat.apk",
+            "rawDownloadUrl": "${RAW_URL}",
+            "permanentReleaseApkUrl": "${RELEASE_URL}",
+            "releaseTag": "latest"
+          }
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f download/neon-chat.apk download/version.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update download/neon-chat.apk (${SHORT_SHA}) [skip ci]"
+            git pull --rebase origin "${{ github.ref_name }}"
+            git push origin "HEAD:${{ github.ref_name }}"
           fi
 
       - name: Update permanent 'latest' GitHub Release
@@ -94,9 +97,9 @@ jobs:
           RELEASE_TAG="latest"
           SHORT_SHA="${GITHUB_SHA::7}"
           BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M:%S UTC')"
-          NOTES=$(printf "Automated build from commit %s (%s).\n\nPermanent APK URL: %s/%s/releases/download/%s/neon-chat-latest.apk\nPermanent Web URL: %s/%s/releases/download/%s/neon-chat-web-latest.zip" \
+          NOTES=$(printf "Automated Neon Chat APK build from commit %s (%s).\n\nDirect Raw APK URL: %s/%s/raw/%s/download/neon-chat.apk\nPermanent Release APK URL: %s/%s/releases/download/%s/neon-chat.apk" \
             "$SHORT_SHA" "$BUILD_TIME" \
-            "${{ github.server_url }}" "${{ github.repository }}" "$RELEASE_TAG" \
+            "${{ github.server_url }}" "${{ github.repository }}" "${{ github.ref_name }}" \
             "${{ github.server_url }}" "${{ github.repository }}" "$RELEASE_TAG")
 
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -110,17 +113,4 @@ jobs:
               --notes "$NOTES"
           fi
 
-          UPLOADED=0
-          for file in release-assets/*; do
-            if [ -f "$file" ]; then
-              gh release upload "$RELEASE_TAG" "$file" --clobber
-              UPLOADED=1
-            fi
-          done
-
-          if [ "$UPLOADED" -eq 0 ]; then
-            echo "No build assets were produced to upload."
-            exit 1
-          fi
-
-          echo "Updated permanent release at: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${RELEASE_TAG}"
+          gh release upload "$RELEASE_TAG" release-assets/neon-chat.apk --clobber

@@ -1,6 +1,6 @@
 {
-  "name": "Neon Chat New",
-  "description": "Neon Chat application with automated permanent release downloads.",
+  "name": "Neon Chat",
+  "description": "Neon Chat Android messenger with voice notes, voice calls, PIN-locked chats, and automated APK distribution.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
